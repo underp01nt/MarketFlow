@@ -5,11 +5,13 @@ from typing import Any
 
 import boto3
 import json
-import ollama
 import os
 
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 PROMPT = Path(__file__).with_name("prompt.md").read_text(encoding="utf-8")
+
+# agent config
+BEDROCK_MODEL_ID = os.getenv("BEDROCK_MODEL_ID", "us.amazon.nova-lite-v1:0")
 
 def collect_evidence(session: Any = None) -> dict[str, Any]:
     if session is None:
@@ -23,31 +25,37 @@ def collect_evidence(session: Any = None) -> dict[str, Any]:
         "schedule": read_schedule(session.client("scheduler")),
     }
 
-
-def investigate(evidence=None) -> str:
-    if evidence is None: evidence = collect_evidence()
-
-    response = ollama.chat(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1"),
+def _call_bedrock(user_message: str, session: Any) -> str:
+    bedrock = session.client("bedrock-runtime")
+    response = bedrock.converse(
+        modelId=BEDROCK_MODEL_ID,
+        system=[{"text": PROMPT}],
         messages=[
-            {"role": "system", "content": PROMPT},
             {
                 "role": "user",
-                "content": "Investigate this AWS evidence and recommend next steps:\n"
-                + json.dumps(evidence, default=str),
-            },
+                "content": [{"text": user_message}],
+            }
         ],
+        inferenceConfig={"temperature": 0.2, "maxTokens": 1500},
     )
-    report = response.message.content
+    return response["output"]["message"]["content"][0]["text"]
 
-    if not report:
-        raise RuntimeError("The SRE model returned an empty report")
+def investigate(evidence, session) -> str:
+    user_message = ("Investigate this AWS evidence and recommend next steps:\n"
+        + json.dumps(evidence, default=str)
+    )
+
+    report = _call_bedrock(user_message, session)
+
+    if not report: raise RuntimeError("The SRE model returned an empty report")
     return report
 
 def run_agent(session: Any = None) -> str:
-    evidence = collect_evidence(session)
+    if session is None:
+        session = boto3.Session(region_name=AWS_REGION)
 
-    return investigate(evidence)
+    evidence = collect_evidence(session)
+    return investigate(evidence, session=session)
 
 if __name__ == "__main__":
     print(run_agent())

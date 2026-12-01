@@ -17,13 +17,28 @@
         "ecs:DescribeTasks",
         "ecs:ListTasks"
       ],
-      "Resource": "*"
+      "Resource": "*",
+      "Condition": {
+        "ArnEquals": {
+          "ecs:cluster": "arn:aws:ecs:us-east-1:*:cluster/marketflow-cluster"
+        }
+      }
     },
     
     {
       "Effect": "Allow",
       "Action": "scheduler:GetSchedule",
       "Resource": "arn:aws:scheduler:us-east-1:*:schedule/default/marketflow-market-open"
+    },
+
+    {
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0",
+        "arn:aws:bedrock:us-east-1:*:inference-profile/us.amazon.nova-lite-v1:0"
+      ]
     }
+    
   ]
 }
