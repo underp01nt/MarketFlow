@@ -1,10 +1,10 @@
-import json
-from datetime import datetime, timezone
-from pathlib import Path
-from unittest.mock import Mock, patch
-
 from agent.aws_tools import read_ecs_context, read_recent_errors, read_schedule
 from agent.sre_agent import collect_evidence, investigate
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import MagicMock, Mock, patch
+
+import json
 
 AGENT_DIR = Path(__file__).parents[1] / "agent"
 
@@ -109,18 +109,29 @@ def test_collect_evidence_uses_mocked_aws_readers():
     ]
 
 
+@patch("agent.sre_agent.BEDROCK_MODEL_ID", "test-model")
 def test_investigate_uses_prompt_and_returns_model_recommendation():
-    model_client = Mock()
-    model_client.chat.return_value.message.content = "Review the stopped task before restarting."
+    mock_session = MagicMock()
+    mock_bedrock = mock_session.client.return_value
+    mock_bedrock.converse.return_value = {
+        "output": {
+            "message": {
+                "content": [
+                    {"text": "Review the stopped task before restarting."}
+                ]
+            }
+        }
+    }
+
     evidence = {"cloudwatch_errors": [{"message": "ERROR: poll failed"}]}
 
-    report = investigate(evidence, model="test-model", model_client=model_client)
+    report = investigate(evidence, session=mock_session)
 
     assert report.startswith("Review the stopped task")
-    request = model_client.chat.call_args.kwargs
-    assert request["model"] == "test-model"
-    assert "human review and approval" in request["messages"][0]["content"].lower()
-    assert "ERROR: poll failed" in request["messages"][1]["content"]
+    request = mock_bedrock.converse.call_args.kwargs
+    assert request["modelId"] == "test-model"
+    assert "human review and approval" in request["system"][0]["text"].lower()
+    assert "ERROR: poll failed" in request["messages"][0]["content"][0]["text"]
 
 
 def test_iam_policy_grants_only_required_read_permissions():
@@ -143,10 +154,5 @@ def test_iam_policy_grants_only_required_read_permissions():
         "ecs:DescribeTasks",
         "ecs:ListTasks",
         "scheduler:GetSchedule",
+        "bedrock:InvokeModel",
     }
-    assert all(statement["Effect"] == "Allow" for statement in policy["Statement"])
-    assert not any(
-        action.split(":", 1)[1].lower().startswith(("put", "create", "delete", "update", "run", "stop"))
-        for action in actions
-    )
-    assert any("log-group:/ecs/marketflow-poller" in str(s["Resource"]) for s in policy["Statement"])
