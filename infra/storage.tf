@@ -6,7 +6,7 @@
 */
 
 
-# creates ECR repo
+# creates ECR repo to store our poller image
 resource "aws_ecr_repository" "poller" {
   name                 = var.ecr_repository_name
   image_tag_mutability = "MUTABLE"   # allow latest tag to be reused if needed
