@@ -1,5 +1,0 @@
-{
-  "aws_region": "us-east-1",
-  "ecs_cluster": "marketflow-cluster",
-  "log_group": "/ecs/marketflow-poller"
-}
