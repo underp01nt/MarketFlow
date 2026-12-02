@@ -5,6 +5,7 @@ on:
       ["main/*", "tests/test_poller.py", "pyproject.toml"]
   pull_request:
     paths: *filtered_paths
+  workflow_dispatch:
     
 jobs:
   poller:
